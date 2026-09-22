@@ -31,6 +31,8 @@ interface SidebarProps {
   hasActiveArtifact: boolean;
   onQuickUploadClick: () => void;
   currentUserRole?: string;
+  onOpenGoogleAiSystems?: () => void;
+  onOpenE2EE?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -40,6 +42,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   hasActiveArtifact,
   onQuickUploadClick,
   currentUserRole = 'superadmin',
+  onOpenGoogleAiSystems,
+  onOpenE2EE,
 }) => {
   const navItems = [
     {
@@ -167,6 +171,43 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </button>
           );
         })}
+
+        {/* Google AI & E2EE Quick Triggers */}
+        <div className="pt-2 border-t border-slate-100 space-y-1.5">
+          {onOpenGoogleAiSystems && (
+            <button
+              id="sidebar-google-ai-systems-btn"
+              type="button"
+              onClick={onOpenGoogleAiSystems}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-left bg-blue-50/70 hover:bg-blue-100/80 border border-blue-200/80 text-blue-900 transition-all cursor-pointer"
+            >
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
+                <span className="text-xs font-bold">Google AI Systems</span>
+              </div>
+              <span className="text-[10px] font-bold px-1.5 py-0.5 bg-blue-200 text-blue-900 rounded">
+                8 Systems
+              </span>
+            </button>
+          )}
+
+          {onOpenE2EE && (
+            <button
+              id="sidebar-e2ee-btn"
+              type="button"
+              onClick={onOpenE2EE}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-left bg-emerald-50/70 hover:bg-emerald-100/80 border border-emerald-200/80 text-emerald-900 transition-all cursor-pointer"
+            >
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                <span className="text-xs font-bold">End-to-End Encryption</span>
+              </div>
+              <span className="text-[10px] font-bold px-1.5 py-0.5 bg-emerald-200 text-emerald-900 rounded">
+                AES-256
+              </span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Footer info badge */}

@@ -88,11 +88,12 @@ export const UserDashboardModal: React.FC<UserDashboardModalProps> = ({
         <div className="bg-slate-900 text-white p-5 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-2xl bg-emerald-700 flex items-center justify-center font-black text-lg text-white ring-2 ring-white/20">
-              {currentUser.name
+              {(currentUser?.name || 'User')
                 .split(' ')
-                .map((n) => n[0])
+                .filter(Boolean)
+                .map((n) => n[0] || '')
                 .join('')
-                .slice(0, 2)}
+                .slice(0, 2) || 'U'}
             </div>
             <div>
               <div className="flex items-center gap-2">

@@ -49,8 +49,14 @@ export const ArtifactStudioView: React.FC<ArtifactStudioViewProps> = ({
   const wordCount = artifact.content.trim().split(/\s+/).filter(Boolean).length;
   const readingTime = Math.ceil(wordCount / 200);
 
-  const handleCopyMarkdown = () => {
-    navigator.clipboard.writeText(artifact.content);
+  const handleCopyMarkdown = async () => {
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(artifact.content);
+      }
+    } catch {
+      // Non-blocking in sandboxed environments
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -70,36 +76,48 @@ export const ArtifactStudioView: React.FC<ArtifactStudioViewProps> = ({
           bodyText: artifact.content,
         }),
       });
-      const data = await res.json();
-      if (data.pdfBase64) {
-        const byteCharacters = atob(data.pdfBase64);
-        const byteNumbers = new Array(byteCharacters.length);
-        for (let i = 0; i < byteCharacters.length; i++) {
-          byteNumbers[i] = byteCharacters.charCodeAt(i);
-        }
-        const byteArray = new Uint8Array(byteNumbers);
-        const blob = new Blob([byteArray], { type: 'application/pdf' });
-        const url = URL.createObjectURL(blob);
-        setPdfDownloadUrl(url);
+      if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
+        const data = await res.json();
+        if (data.pdfBase64) {
+          const byteCharacters = atob(data.pdfBase64);
+          const byteNumbers = new Array(byteCharacters.length);
+          for (let i = 0; i < byteCharacters.length; i++) {
+            byteNumbers[i] = byteCharacters.charCodeAt(i);
+          }
+          const byteArray = new Uint8Array(byteNumbers);
+          const blob = new Blob([byteArray], { type: 'application/pdf' });
+          const url = URL.createObjectURL(blob);
+          setPdfDownloadUrl(url);
 
-        // Auto trigger download
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${artifact.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
-        a.click();
-      } else {
-        setErrorMessage(data.error || 'Failed to generate academic PDF.');
+          // Auto trigger download
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${artifact.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+          a.click();
+          return;
+        }
       }
+      throw new Error('PDF backend unavailable');
     } catch (err: any) {
-      console.error('PDF export error:', err);
-      setErrorMessage(err?.message || 'Network error while generating PDF.');
+      console.warn('PDF export fallback to text document:', err);
+      // Client-side fallback export
+      const textBlob = new Blob([artifact.content], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(textBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${artifact.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.md`;
+      a.click();
     } finally {
       setIsGeneratingPdf(false);
     }
   };
 
   const handlePrint = () => {
-    window.print();
+    try {
+      window.print();
+    } catch (err) {
+      console.warn('Print not supported in current frame:', err);
+    }
   };
 
   return (

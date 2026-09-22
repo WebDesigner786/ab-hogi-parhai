@@ -7,6 +7,7 @@ import {
   RotateCcw,
   Settings,
   Flame,
+  Brain,
 } from 'lucide-react';
 import { Course, University, AuthUser } from '../types';
 
@@ -24,6 +25,11 @@ interface HeaderProps {
   currentUser?: AuthUser;
   onOpenUserDashboard?: () => void;
   onOpenAdminHub?: () => void;
+  onOpenAssignmentMaker?: () => void;
+  onOpenAiMemory?: () => void;
+  activeRulesCount?: number;
+  onOpenGoogleAiSystems?: () => void;
+  onOpenE2EE?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -40,6 +46,11 @@ export const Header: React.FC<HeaderProps> = ({
   currentUser,
   onOpenUserDashboard,
   onOpenAdminHub,
+  onOpenAssignmentMaker,
+  onOpenAiMemory,
+  activeRulesCount = 3,
+  onOpenGoogleAiSystems,
+  onOpenE2EE,
 }) => {
   const universities: University[] = ['NUST', 'FAST', 'GIKI', 'COMSATS', 'LUMS', 'UET', 'Other'];
 
@@ -128,14 +139,68 @@ export const Header: React.FC<HeaderProps> = ({
           <span>{strictCorpusOnly ? 'Strict ON' : 'Off'}</span>
         </button>
 
-        {/* Gemini API Status Pill */}
-        <div
-          title={hasApiKey ? 'Gemini 3.8 Flash Server Active' : 'API Key will be loaded from environment'}
-          className="flex items-center gap-1.5 text-xs font-medium px-2 py-1 rounded-md bg-slate-100 text-slate-700 border border-slate-200"
-        >
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-          <span className="hidden lg:inline text-[11px]">Gemini AI</span>
-        </div>
+        {/* Assignment Maker Quick Button */}
+        {onOpenAssignmentMaker && (
+          <button
+            id="header-assignment-maker-btn"
+            type="button"
+            onClick={onOpenAssignmentMaker}
+            title="Create university assignments, lab reports, and problem sets"
+            className="flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs transition-all cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">Make Assignment</span>
+          </button>
+        )}
+
+        {/* AI Memory & Continuous Learning Pill */}
+        {onOpenAiMemory && (
+          <button
+            id="header-ai-memory-btn"
+            type="button"
+            onClick={onOpenAiMemory}
+            title="View rules and instructions the AI has learned from your commands"
+            className="flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 transition-all cursor-pointer"
+          >
+            <Brain className="w-3.5 h-3.5 text-indigo-600" />
+            <span className="hidden lg:inline">AI Memory</span>
+            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-indigo-200 text-indigo-900">
+              {activeRulesCount}
+            </span>
+          </button>
+        )}
+
+        {/* Google AI Systems Suite Pill */}
+        {onOpenGoogleAiSystems && (
+          <button
+            id="header-google-ai-systems-btn"
+            type="button"
+            onClick={onOpenGoogleAiSystems}
+            title="Explore and test all 8 public Google AI systems (Flash, Pro, Lite, Diagrams, Speech, Embeddings)"
+            className="flex items-center gap-1.5 text-xs font-semibold px-2 py-1 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 transition-colors cursor-pointer"
+          >
+            <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
+            <span className="font-bold">Google AI</span>
+            <span className="text-[10px] bg-blue-200 text-blue-900 px-1 py-0.2 rounded font-mono">8 APIs</span>
+          </button>
+        )}
+
+        {/* E2EE Security Shield Pill */}
+        {onOpenE2EE && (
+          <button
+            id="header-e2ee-btn"
+            type="button"
+            onClick={onOpenE2EE}
+            title="End-to-End Encryption status: Client-side AES-256-GCM / SHA-256 Zero-Knowledge Protection"
+            className="flex items-center gap-1.5 text-xs font-semibold px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition-colors cursor-pointer"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+            <span className="hidden sm:inline">E2EE</span>
+            <span className="text-[9px] uppercase tracking-wider bg-emerald-200 text-emerald-900 px-1 rounded font-mono font-bold">
+              AES-256
+            </span>
+          </button>
+        )}
 
         {/* User Account / Persona Pill */}
         {currentUser && (

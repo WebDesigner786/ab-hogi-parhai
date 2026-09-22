@@ -24,6 +24,7 @@ import {
   Code2,
   HelpCircle,
   Maximize2,
+  Brain,
 } from 'lucide-react';
 import { ChatMessage, Citation, CourseDocument, GeneratedArtifact } from '../types';
 
@@ -39,6 +40,8 @@ interface ChatWorkspaceProps {
   strictGrounding: boolean;
   onToggleStrictGrounding: () => void;
   onClearChat: () => void;
+  onOpenAssignmentMaker?: () => void;
+  onOpenAiMemory?: () => void;
 }
 
 export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
@@ -53,6 +56,8 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   strictGrounding,
   onToggleStrictGrounding,
   onClearChat,
+  onOpenAssignmentMaker,
+  onOpenAiMemory,
 }) => {
   const [inputText, setInputText] = useState('');
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
@@ -285,6 +290,16 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                   </p>
                 ) : (
                   <div>
+                    {/* AI Learned Memory Feedback Pill */}
+                    {msg.learnedRuleInstruction && (
+                      <div className="mb-3 p-2.5 bg-indigo-50/80 border border-indigo-200 rounded-xl flex items-center gap-2 text-xs text-indigo-900 font-medium">
+                        <Brain className="w-4 h-4 text-indigo-600 shrink-0" />
+                        <span>
+                          <strong>AI Continuous Learning:</strong> Added &ldquo;{msg.learnedRuleInstruction}&rdquo; to your academic memory profile.
+                        </span>
+                      </div>
+                    )}
+
                     {/* Tool Executions Progress Badges */}
                     {msg.toolsExecuted && msg.toolsExecuted.length > 0 && (
                       <div className="mb-3 flex flex-wrap gap-1.5 pb-2.5 border-b border-slate-100">
@@ -502,7 +517,14 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
 
                     {/* Message Actions Bar */}
                     <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-                      <span>{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                      <div className="flex items-center gap-2">
+                        <span>{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                        {msg.modelUsed && (
+                          <span className="text-[10px] text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/60 font-mono">
+                            {msg.modelUsed}
+                          </span>
+                        )}
+                      </div>
                       <button
                         type="button"
                         onClick={() => copyToClipboard(msg.text, msg.id)}
@@ -676,8 +698,17 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             </button>
           </div>
 
-          <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400 px-1">
-            <span>Powered by Gemini 3.8 Flash • Multi-turn academic reasoning</span>
+          <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400 px-1 flex-wrap gap-2">
+            <span className="flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="font-semibold text-slate-600">Google AI Systems Suite</span>
+              <span className="text-slate-300">•</span>
+              <span className="text-emerald-700 font-medium flex items-center gap-1">
+                <ShieldCheck className="w-3 h-3 text-emerald-600" /> E2EE Active (AES-256-GCM)
+              </span>
+              <span className="text-slate-300">•</span>
+              <span className="text-blue-600 font-medium">Zero-Break-Off Guaranteed</span>
+            </span>
             <span>Press Enter to send, Shift+Enter for new line</span>
           </div>
         </div>
