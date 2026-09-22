@@ -82,6 +82,8 @@ export interface ChatMessage {
   isGroundedCorpusOnly?: boolean;
   attachedDocIds?: string[];
   artifact?: GeneratedArtifact;
+  modelUsed?: string;
+  learnedRuleInstruction?: string;
 }
 
 export interface SocraticIdeaState {
@@ -292,5 +294,42 @@ export interface AnalyticsData {
   topCourses: { code: string; queries: number; documents: number }[];
   dailyQueries: { date: string; count: number; tokens: number }[];
   scoreDistribution: { range: string; count: number }[];
+}
+
+export type GoogleAiSystemCategory = 'reasoning' | 'vision_diagram' | 'audio_speech' | 'embeddings' | 'live';
+
+export interface GoogleAiSystem {
+  id: string;
+  modelId: string;
+  name: string;
+  shortName: string;
+  category: GoogleAiSystemCategory;
+  description: string;
+  latencyRating: 'Ultra-Low (<100ms)' | 'Fast (<400ms)' | 'High-Reasoning (Thinking)';
+  contextWindow: string;
+  supportedModalities: ('text' | 'image' | 'audio' | 'video' | 'embeddings')[];
+  features: string[];
+  isPaidOrPreview?: boolean;
+  status: 'online' | 'active';
+}
+
+export interface E2EEConfig {
+  enabled: boolean;
+  passphrase?: string;
+  keyFingerprint: string;
+  algorithm: 'AES-256-GCM';
+  keyDerivation: 'PBKDF2-HMAC-SHA256 (100,000 rounds)';
+  createdAt: string;
+  integrityHash: string;
+}
+
+export interface E2EEEncryptedPayload {
+  ciphertext: string;
+  iv: string;
+  salt: string;
+  hash: string;
+  algorithm: 'AES-256-GCM';
+  timestamp: number;
+  encrypted: true;
 }
 

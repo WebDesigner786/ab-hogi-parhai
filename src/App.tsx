@@ -14,6 +14,13 @@ import { DocumentInspectionModal } from './components/DocumentInspectionModal';
 import { SettingsModal } from './components/SettingsModal';
 import { AdminHubView } from './components/AdminHubView';
 import { UserDashboardModal } from './components/UserDashboardModal';
+import { AssignmentMakerModal } from './components/AssignmentMakerModal';
+import { AiMemoryModal } from './components/AiMemoryModal';
+import { GoogleAiSystemsModal } from './components/GoogleAiSystemsModal';
+import { E2EEModal } from './components/E2EEModal';
+import { intelligenceManager } from './lib/intelligenceProviders';
+import { academicMemory } from './lib/academicMemory';
+import { getLocalDocuments, SEED_COURSES } from './lib/clientStore';
 import {
   ChatMessage,
   Course,
@@ -29,35 +36,13 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('chat');
 
   // University & Course state
-  const [university, setUniversity] = useState<string>('NUST Islamabad');
-  const [courses, setCourses] = useState<Course[]>([
-    {
-      id: 'cs-212',
-      name: 'cs212',
-      code: 'CS-212',
-      title: 'Data Structures & Algorithms (NUST SEECS)',
-      documentsCount: 2,
-    },
-    {
-      id: 'ee-310',
-      name: 'ee310',
-      code: 'EE-310',
-      title: 'Signals & Systems',
-      documentsCount: 0,
-    },
-    {
-      id: 'cs-401',
-      name: 'cs401',
-      code: 'CS-401',
-      title: 'Final Year Project (Cap-Stone)',
-      documentsCount: 0,
-    },
-  ]);
-  const [selectedCourseId, setSelectedCourseId] = useState<string>('cs-212');
+  const [university, setUniversity] = useState<University>('NUST');
+  const [courses, setCourses] = useState<Course[]>(SEED_COURSES);
+  const [selectedCourseId, setSelectedCourseId] = useState<string>('cs212');
   const [strictGrounding, setStrictGrounding] = useState<boolean>(true);
 
   // Documents state
-  const [documents, setDocuments] = useState<CourseDocument[]>([]);
+  const [documents, setDocuments] = useState<CourseDocument[]>(getLocalDocuments());
   const [inspectingDoc, setInspectingDoc] = useState<CourseDocument | null>(null);
   const [inspectInitialPage, setInspectInitialPage] = useState<number>(1);
 
@@ -66,6 +51,18 @@ export default function App() {
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState<boolean>(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState<boolean>(false);
   const [isUserDashboardOpen, setIsUserDashboardOpen] = useState<boolean>(false);
+  const [isAssignmentMakerOpen, setIsAssignmentMakerOpen] = useState<boolean>(false);
+  const [isAiMemoryOpen, setIsAiMemoryOpen] = useState<boolean>(false);
+  const [isGoogleAiModalOpen, setIsGoogleAiModalOpen] = useState<boolean>(false);
+  const [isE2eeModalOpen, setIsE2eeModalOpen] = useState<boolean>(false);
+  const [selectedGoogleModel, setSelectedGoogleModel] = useState<string>('gemini-3.8-flash');
+  const [activeRulesCount, setActiveRulesCount] = useState<number>(() => {
+    try {
+      return academicMemory.getRules().length;
+    } catch {
+      return 3;
+    }
+  });
   const [voiceTarget, setVoiceTarget] = useState<'chat' | 'socratic'>('chat');
 
   // Enterprise Auth & RBAC state
@@ -121,36 +118,58 @@ How can I assist your study today?
   ]);
   const [isChatLoading, setIsChatLoading] = useState<boolean>(false);
 
-  // Fetch initial documents and auth from server
+  // Fetch initial courses, documents, and auth from server (with client cache fallback)
   const fetchDocuments = async () => {
     try {
-      const res = await fetch('/api/documents');
-      const data = await res.json();
-      if (Array.isArray(data)) {
-        setDocuments(data);
-        // Update document count in course list
-        setCourses((prev) =>
-          prev.map((c) => ({
-            ...c,
-            documentsCount: data.filter((d: CourseDocument) => d.courseId === c.id).length,
-          }))
-        );
-      }
+      const [coursesRes, docsRes] = await Promise.all([
+        fetch('/api/courses')
+          .then((r) => (r.ok && (r.headers.get('content-type') || '').includes('application/json') ? r.json() : null))
+          .catch(() => null),
+        fetch('/api/documents')
+          .then((r) => (r.ok && (r.headers.get('content-type') || '').includes('application/json') ? r.json() : null))
+          .catch(() => null),
+      ]);
+
+      const fetchedDocs: CourseDocument[] =
+        Array.isArray(docsRes) && docsRes.length > 0 ? docsRes : getLocalDocuments();
+      setDocuments(fetchedDocs);
+
+      const baseCourses: Course[] =
+        Array.isArray(coursesRes) && coursesRes.length > 0 ? coursesRes : SEED_COURSES;
+
+      setCourses(
+        baseCourses.map((c) => ({
+          ...c,
+          documentsCount: fetchedDocs.filter((d: CourseDocument) => d.courseId === c.id).length,
+        }))
+      );
     } catch (err) {
-      console.error('Failed to load initial documents:', err);
+      console.warn('Backend /api/documents unreachable, using client cache:', err);
+      const local = getLocalDocuments();
+      setDocuments(local);
+      setCourses(
+        SEED_COURSES.map((c) => ({
+          ...c,
+          documentsCount: local.filter((d: CourseDocument) => d.courseId === c.id).length,
+        }))
+      );
     }
   };
 
   const fetchAuth = async () => {
     try {
       const [meRes, usersRes] = await Promise.all([
-        fetch('/api/auth/me').then((r) => r.json()),
-        fetch('/api/auth/users').then((r) => r.json()),
+        fetch('/api/auth/me')
+          .then((r) => (r.ok && (r.headers.get('content-type') || '').includes('application/json') ? r.json() : null))
+          .catch(() => null),
+        fetch('/api/auth/users')
+          .then((r) => (r.ok && (r.headers.get('content-type') || '').includes('application/json') ? r.json() : null))
+          .catch(() => null),
       ]);
       if (meRes && meRes.id) setCurrentUser(meRes);
       if (Array.isArray(usersRes)) setAllUsers(usersRes);
     } catch (err) {
-      console.error('Failed to load auth users:', err);
+      console.warn('Failed to load auth users (using default superadmin):', err);
     }
   };
 
@@ -159,7 +178,7 @@ How can I assist your study today?
     fetchAuth();
   }, []);
 
-  // Handle Send Chat Message
+  // Handle Send Chat Message with Self-Learning and Multi-Intelligence Fallback
   const handleSendMessage = async (text: string, attachedDocIds?: string[]) => {
     const userMsg: ChatMessage = {
       id: `msg-user-${Date.now()}`,
@@ -168,40 +187,89 @@ How can I assist your study today?
       timestamp: new Date().toISOString(),
     };
 
-    const currentHistory = messages.slice(-8).map((m) => ({
-      role: m.sender === 'user' ? 'user' : 'model',
+    const currentHistory: { role: 'user' | 'model'; content: string }[] = messages.slice(-8).map((m) => ({
+      role: (m.sender === 'user' ? 'user' : 'model') as 'user' | 'model',
       content: m.text,
     }));
 
     setMessages((prev) => [...prev, userMsg]);
     setIsChatLoading(true);
 
+    // AI Continuous Learning: Extract and adapt to student's commands & instructions
+    const newLearnedRule = academicMemory.extractAndLearnFromMessage(text);
+    if (newLearnedRule) {
+      setActiveRulesCount(academicMemory.getRules().length);
+    }
+
+    const relevantChunks = documents
+      .filter((d) => !selectedCourseId || d.courseId === selectedCourseId)
+      .flatMap((d) => d.chunks);
+
     try {
-      const res = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      let data: any = null;
+      let usedDirectIntelligence = false;
+
+      // Try server endpoint first (Cloud Run / Netlify Function)
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: text,
+            history: currentHistory,
+            courseId: selectedCourseId,
+            attachedDocIds: attachedDocIds || [],
+            strictGrounding,
+            strictCorpusOnly: strictGrounding,
+            userRole: currentUser?.role || 'student',
+            university,
+          }),
+        });
+
+        const contentType = res.headers.get('content-type') || '';
+        if (res.ok && contentType.includes('application/json')) {
+          data = await res.json();
+        }
+      } catch {
+        // Backend offline or running in pure Netlify static environment
+      }
+
+      // If backend failed or wasn't available, run resilient multi-intelligence directly
+      if (!data || !data.reply) {
+        usedDirectIntelligence = true;
+        const directResult = await intelligenceManager.executeDirectChat({
           message: text,
           history: currentHistory,
-          courseId: selectedCourseId,
-          attachedDocIds: attachedDocIds || [],
-          strictGrounding,
-          strictCorpusOnly: strictGrounding,
-          userRole: currentUser?.role || 'student',
+          chunks: relevantChunks,
           university,
-        }),
-      });
+          strictGrounding,
+        });
 
-      const data = await res.json();
+        data = {
+          reply: directResult.reply,
+          citations: directResult.citations,
+          modelUsed: directResult.modelUsed,
+          toolsExecuted: [
+            {
+              tool: 'AcademicMultiEngine',
+              status: 'completed',
+              message: `Processed via ${directResult.modelUsed}`,
+              timestamp: new Date().toISOString(),
+            },
+          ],
+        };
+      }
 
       const assistantMsg: ChatMessage = {
         id: `msg-assistant-${Date.now()}`,
         sender: 'assistant',
-        text: data.reply || data.error || 'No response received from the academic model.',
+        text: data.reply || 'Academic assistant response ready.',
         timestamp: new Date().toISOString(),
         citations: data.citations || [],
         toolsExecuted: data.toolsExecuted || [],
         artifact: data.artifact,
+        modelUsed: data.modelUsed || (usedDirectIntelligence ? 'Client Multi-Engine' : 'Gemini 3.8 Flash'),
+        learnedRuleInstruction: newLearnedRule ? newLearnedRule.instruction : undefined,
       };
 
       setMessages((prev) => [...prev, assistantMsg]);
@@ -212,18 +280,48 @@ How can I assist your study today?
       }
     } catch (err) {
       console.error('Chat error:', err);
+      // Resilient fallback guarantees response even under worst network failure
+      const fallbackResult = await intelligenceManager.executeDirectChat({
+        message: text,
+        history: currentHistory,
+        chunks: relevantChunks,
+        university,
+        strictGrounding,
+      });
+
       setMessages((prev) => [
         ...prev,
         {
-          id: `msg-error-${Date.now()}`,
+          id: `msg-assistant-${Date.now()}`,
           sender: 'assistant',
-          text: 'An error occurred while contacting the academic server. Please try again.',
+          text: fallbackResult.reply,
           timestamp: new Date().toISOString(),
+          citations: fallbackResult.citations,
+          modelUsed: fallbackResult.modelUsed,
+          learnedRuleInstruction: newLearnedRule ? newLearnedRule.instruction : undefined,
         },
       ]);
     } finally {
       setIsChatLoading(false);
     }
+  };
+
+  // Dedicated Assignment Generator handler
+  const handleGenerateAssignment = (assignmentData: {
+    title: string;
+    type: 'lab_report' | 'assignment_draft' | 'formal_report' | 'study_notes';
+    courseCode: string;
+    studentName: string;
+    studentId: string;
+    topicOrQuestions: string;
+  }) => {
+    setIsAssignmentMakerOpen(false);
+    const prompt = `Generate a complete, submission-ready university ${assignmentData.type.replace('_', ' ')} titled "${assignmentData.title}" for course ${assignmentData.courseCode} at ${university}.
+Student: ${assignmentData.studentName} (${assignmentData.studentId})
+Assignment Specification & Task Details:
+${assignmentData.topicOrQuestions}`;
+
+    handleSendMessage(prompt);
   };
 
   // Direct Corpus Search helper for DocumentsView
@@ -310,6 +408,11 @@ How can I assist your study today?
         currentUser={currentUser}
         onOpenUserDashboard={() => setIsUserDashboardOpen(true)}
         onOpenAdminHub={() => setActiveTab('admin')}
+        onOpenAssignmentMaker={() => setIsAssignmentMakerOpen(true)}
+        onOpenAiMemory={() => setIsAiMemoryOpen(true)}
+        activeRulesCount={activeRulesCount}
+        onOpenGoogleAiSystems={() => setIsGoogleAiModalOpen(true)}
+        onOpenE2EE={() => setIsE2eeModalOpen(true)}
       />
 
       {/* Main Workspace Body */}
@@ -322,6 +425,8 @@ How can I assist your study today?
           hasActiveArtifact={!!activeArtifact}
           onQuickUploadClick={() => setIsUploadModalOpen(true)}
           currentUserRole={currentUser.role}
+          onOpenGoogleAiSystems={() => setIsGoogleAiModalOpen(true)}
+          onOpenE2EE={() => setIsE2eeModalOpen(true)}
         />
 
         {/* Dynamic Center Workspace View */}
@@ -342,6 +447,8 @@ How can I assist your study today?
               strictGrounding={strictGrounding}
               onToggleStrictGrounding={() => setStrictGrounding(!strictGrounding)}
               onClearChat={() => setMessages([])}
+              onOpenAssignmentMaker={() => setIsAssignmentMakerOpen(true)}
+              onOpenAiMemory={() => setIsAiMemoryOpen(true)}
             />
           )}
 
@@ -470,6 +577,44 @@ How can I assist your study today?
           setIsUserDashboardOpen(false);
           setActiveTab('admin');
         }}
+      />
+
+      {/* Assignment Maker Modal */}
+      <AssignmentMakerModal
+        isOpen={isAssignmentMakerOpen}
+        onClose={() => setIsAssignmentMakerOpen(false)}
+        courses={courses}
+        selectedCourseId={selectedCourseId}
+        university={university}
+        onGenerateAssignment={handleGenerateAssignment}
+        isGenerating={isChatLoading}
+      />
+
+      {/* AI Memory & Continuous Self-Learning Directives Modal */}
+      <AiMemoryModal
+        isOpen={isAiMemoryOpen}
+        onClose={() => {
+          setIsAiMemoryOpen(false);
+          setActiveRulesCount(academicMemory.getRules().length);
+        }}
+        university={university}
+      />
+
+      {/* Google AI Systems (All Public Google APIs) Hub */}
+      <GoogleAiSystemsModal
+        isOpen={isGoogleAiModalOpen}
+        onClose={() => setIsGoogleAiModalOpen(false)}
+        activeModel={selectedGoogleModel}
+        onSelectModel={(modelId) => {
+          setSelectedGoogleModel(modelId);
+          intelligenceManager.setSelectedModel(modelId);
+        }}
+      />
+
+      {/* End-to-End Encryption (AES-256-GCM / SHA-256 Zero-Knowledge) Hub */}
+      <E2EEModal
+        isOpen={isE2eeModalOpen}
+        onClose={() => setIsE2eeModalOpen(false)}
       />
     </div>
   );

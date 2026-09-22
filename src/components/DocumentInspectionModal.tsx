@@ -29,15 +29,23 @@ export const DocumentInspectionModal: React.FC<DocumentInspectionModalProps> = (
 
   if (!document) return null;
 
-  const filteredBlocks = document.blocks.filter((b) => b.page === selectedPage);
+  const docBlocks = document.blocks || [];
+  const docChunks = document.chunks || [];
+  const filteredBlocks = docBlocks.filter((b) => b.page === selectedPage);
 
-  const handleCopyLatex = (latex: string) => {
-    navigator.clipboard.writeText(latex);
+  const handleCopyLatex = async (latex: string) => {
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(latex);
+      }
+    } catch {
+      // Non-blocking in sandboxed environments
+    }
     setCopiedLatex(latex);
     setTimeout(() => setCopiedLatex(null), 1800);
   };
 
-  const pagesArray = Array.from({ length: Math.max(1, document.pageCount) }, (_, i) => i + 1);
+  const pagesArray = Array.from({ length: Math.max(1, document.pageCount || 1) }, (_, i) => i + 1);
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
@@ -55,9 +63,9 @@ export const DocumentInspectionModal: React.FC<DocumentInspectionModalProps> = (
               <div className="flex items-center gap-2 text-[11px] text-slate-500">
                 <span>{document.courseName}</span>
                 <span>•</span>
-                <span>{document.pageCount} Pages</span>
+                <span>{document.pageCount || 1} Pages</span>
                 <span>•</span>
-                <span>{document.blocks.length} Structured Blocks</span>
+                <span>{docBlocks.length} Structured Blocks</span>
               </div>
             </div>
           </div>
@@ -229,25 +237,31 @@ export const DocumentInspectionModal: React.FC<DocumentInspectionModalProps> = (
             {activeView === 'chunks' && (
               <div className="space-y-3">
                 <div className="text-xs font-bold text-slate-800 pb-2 border-b border-slate-100">
-                  Searchable Chunks Indexed for RAG Retrieval ({document.chunks.length})
+                  Searchable Chunks Indexed for RAG Retrieval ({docChunks.length})
                 </div>
 
-                {document.chunks.map((chunk) => (
-                  <div
-                    key={chunk.id}
-                    className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between font-semibold text-slate-700">
-                      <span className="text-emerald-900 font-bold">{chunk.sectionTitle || 'Section'}</span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">
-                        Page {chunk.pageNumber}
-                      </span>
+                {docChunks.length === 0 ? (
+                  <p className="text-xs text-slate-400 py-6 text-center">
+                    No searchable chunks indexed for this document.
+                  </p>
+                ) : (
+                  docChunks.map((chunk) => (
+                    <div
+                      key={chunk.id}
+                      className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between font-semibold text-slate-700">
+                        <span className="text-emerald-900 font-bold">{chunk.sectionTitle || 'Section'}</span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">
+                          Page {chunk.pageNumber}
+                        </span>
+                      </div>
+                      <p className="text-slate-600 leading-relaxed font-mono text-[11px] whitespace-pre-wrap">
+                        {chunk.content}
+                      </p>
                     </div>
-                    <p className="text-slate-600 leading-relaxed font-mono text-[11px] whitespace-pre-wrap">
-                      {chunk.content}
-                    </p>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             )}
           </div>
