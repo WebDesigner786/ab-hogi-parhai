@@ -1,116 +1,57 @@
 # Ab Hogi Parhai
 
-**An AI study workspace for Pakistani university students, grounded in your own course material.**
+**A citation-backed study workspace: upload your course PDFs, then ask questions and take quizzes that are answered only from your own material, with the page each answer came from.**
 
-*"Ab hogi parhai" — Urdu for "now the studying happens."*
+*"Ab hogi parhai": Urdu for "now the studying happens."*
 
-[**Live demo →**](https://ab-hogi-parhai.netlify.app/)
-
-![Ab Hogi Parhai workspace: course-grounded AI assistant with sidebar tools](docs/workspace.png)
-
-General-purpose chatbots answer from the open internet, so they confidently contradict what your instructor actually taught. Ab Hogi Parhai answers from **your uploaded lecture slides, notes and lab handouts first**, cites the page each answer came from, and has a strict mode that keeps answers tied to the course material.
+**Live app:** https://ab-hogiparhai.netlify.app
 
 ---
 
-## Features
+## What it does
 
-| Module | What it does |
+| Feature | How it works |
 | --- | --- |
-| **AI Workspace** | Chat assistant that classifies each request (question, essay/report, rubric check, brainstorming, PDF task) and routes it to the right tool. Answers cite the source document and page. **Strict Grounding** tells the model to answer only from retrieved course evidence, and to say so when nothing in the corpus matches. |
-| **Course Corpus** | Upload PDFs and images per course. Gemini's multimodal model extracts text, including handwritten notes and math, into page-level chunks that the assistant retrieves from. |
-| **Socratic Partner** | Instead of writing your assignment for you, it asks guided questions to develop your idea, then turns the conversation into a structured draft. |
-| **Rubric Evaluator** | Paste a rubric and your draft; get per-criterion feedback and an estimated score range before you submit. |
-| **PDF Toolkit** | Real PDF operations with `pdf-lib`: merge, split, reorder/rotate pages, and inspect metadata. |
-| **Artifact Studio** | Generate lab reports and academic documents with citations, LaTeX math and Markdown, and export them as PDF. |
-| **Voice input** | Dictate questions using the browser's speech recognition. |
-| **Google AI Systems** | Panel exposing Gemini image generation, text-to-speech, lecture-audio transcription and embeddings. |
-| **AI Memory** | Learns standing rules from your instructions (citation style, formatting, coding conventions, university standards) and applies them to later answers. Stored in the browser. |
-| **Bring your own model** | Gemini by default; OpenAI, Groq and OpenRouter keys can be added in Settings. A built-in offline engine keeps the app usable with no API keys at all. |
-| **Optional encryption** | Encrypts locally stored content with AES-256-GCM (Web Crypto API, PBKDF2-derived key). |
-| **Admin console (demo)** | Prototype of an institutional SaaS layer: roles and permissions (student, TA, instructor, admin), multi-tenant universities, plans in PKR/USD, invoices, audit logs, API keys and webhooks. |
-
-## How it works
-
-```
-React client ──► /api/* (Express) ──► Gemini (intent routing, OCR, answers, drafts, rubric scoring)
-     │                 │
-     │                 ├─ RAG store: page-level chunks + keyword relevance ranking, scoped per course
-     │                 └─ PDF service: pdf-lib (merge / split / organize / generate)
-     │
-     └─ Browser storage: AI memory, settings, provider keys, optional AES-GCM encryption
-```
-
-1. **Ingest:** an upload is sent to Gemini's multimodal model, which returns structured text blocks (flagging handwriting and math). The text is split into page-level chunks, each tagged with course, document and page.
-2. **Retrieve:** for each question, chunks from attached documents and the best keyword matches from the selected course are gathered (up to 5).
-3. **Route:** a lightweight intent classifier decides between grounded Q&A, academic writing, Socratic tutoring, rubric evaluation or PDF help.
-4. **Answer:** the model receives the retrieved chunks as context, and the response carries citations back to the source pages. In strict mode, if no course material matches, the answer says so and suggests uploading the relevant slides.
-5. **Fail over:** model calls retry across several Gemini models, and the client falls back to its built-in engine if the server is unavailable.
-
-The app ships with sample NUST SEECS course material (Data Structures & Algorithms, Digital Logic Design, Software Engineering), so it can be tried without uploading anything.
+| **Courses and document upload** | Create a course and upload PDF slides, notes or past papers. Text is extracted in the browser (`pdfjs-dist`) and split into page-level chunks. Pages with no extractable text (scans) go through Gemini OCR. |
+| **Grounded Q&A with page citations** | Each question is embedded and matched against your course's chunks (pgvector, top 8). The model answers only from those excerpts and returns 1 to 4 citations (document, page and a short verbatim quote). If the excerpts do not answer the question, it says so instead of guessing, and when retrieval confidence is low no answer is generated at all. |
+| **Quizzes from your material** | Generates up to 10 questions per quiz (multiple choice with 4 options and/or short answer). Every question carries a citation to a document and page, and short answers come with a model answer and key points. |
+| **Accounts** | Google sign-in through Supabase Auth. Courses, documents and chunks are protected by Row-Level Security, so each student only sees their own data. |
+| **Free and Pro plans (PKR)** | Free: 5 Q&A questions per day. Pro: 100 questions per day for 30 days. Pro is paid by local transfer (JazzCash, EasyPaisa or bank), the student submits the transaction ID and a receipt screenshot, and an admin approves it on the `/admin` page. |
+| **Prompt-injection guard** | Document text is passed to the model as untrusted data; instructions inside uploaded PDFs are ignored. |
 
 ## Tech stack
 
-- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, Motion, React Markdown (GFM)
-- **Backend:** Node.js + Express, deployed to Netlify Functions via `serverless-http`
-- **AI:** Google Gen AI SDK (`@google/genai`), with optional OpenAI / Groq / OpenRouter providers
-- **Documents:** `pdf-lib`
-- **Security:** Web Crypto API (AES-256-GCM, PBKDF2-SHA256)
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS
+- **Backend:** Express (local) and a Netlify Function (production), sharing one API router
+- **Data and auth:** Supabase (Postgres with pgvector, Row-Level Security, Storage for receipts, Google OAuth)
+- **AI:** Google Gemini via `@google/genai` (answers, quizzes, OCR, 768-dimension embeddings); model IDs live in `src/config/models.ts`
+- **Hosting:** Netlify
 
-## Run locally
+## Run it locally
 
-Requires Node.js 20+ and a [Gemini API key](https://aistudio.google.com/apikey).
+Prerequisites: Node.js and a Supabase project.
 
-```bash
-git clone https://github.com/WebDesigner786/ab-hogi-parhai.git
-cd ab-hogi-parhai
-npm install
-cp .env.example .env   # then set GEMINI_API_KEY in .env
-npm run dev            # http://localhost:3000
-```
+1. Install dependencies: `npm install`
+2. Copy `.env.example` to `.env` and fill in your own values:
+   - `GEMINI_API_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`: server-only, never prefix them with `VITE_`
+   - `ADMIN_EMAILS`: comma-separated emails allowed to review payments on `/admin`
+   - `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`: public client configuration
+   - Optional: `VITE_PAYMENT_*` (transfer details shown on the Pricing page), `VITE_PRO_PRICE_PKR`, `APP_URL`
+3. Apply the SQL migrations in `supabase/migrations/` (in order) to your Supabase project, and enable the Google provider in Supabase Auth.
+4. Start the app: `npm run dev`
 
-| Script | Purpose |
-| --- | --- |
-| `npm run dev` | Express server with Vite middleware (hot reload) |
-| `npm run build` | Builds the client to `dist/` and bundles the server to `dist/server.cjs` |
-| `npm start` | Runs the production build |
-| `npm run lint` | Type-checks with `tsc --noEmit` |
-
-**Deploying to Netlify:** `netlify.toml` builds the site, serves `dist/`, and routes `/api/*` to the Express app in `netlify/functions/api.ts`. Set `GEMINI_API_KEY` in the site's environment variables.
+Other scripts: `npm run build` (frontend), `npm run build:functions` (Netlify API function), `npm run lint` (type check).
 
 ## Project structure
 
 ```
-├── server.ts                 # Express API: chat orchestration, RAG, Socratic, rubric, PDF, admin routes
-├── server/
-│   ├── gemini.ts             # Gemini calls: intent, OCR, grounded chat, drafts, rubric, voice, model failover
-│   ├── ragStore.ts           # Course/document store, chunking and retrieval
-│   ├── pdfService.ts         # pdf-lib operations and academic PDF generation
-│   └── adminStore.ts         # Demo data for the admin console (users, tenants, billing, audit)
-├── netlify/functions/api.ts  # Serverless entry point
-└── src/
-    ├── App.tsx               # Workspace shell and view routing
-    ├── components/           # Chat, corpus, Socratic, rubric, PDF, artifact, admin and settings views
-    └── lib/                  # AI providers + offline engine, academic memory, encryption, client store
+server/                 API routes (courses, documents, OCR, Q&A, quizzes, payments), quotas, validation
+netlify/functions/api.ts  production entry point for the same API
+src/components/         workspace, uploader, Q&A and quiz panels, pricing and admin pages
+src/lib/                PDF extraction, chunking, API client, Supabase client
+supabase/migrations/    schema, Row-Level Security policies, payments
 ```
-
-## Current limitations
-
-This is an actively developed student project. Known limitations:
-
-- **No database yet.** Courses and uploaded documents live in server memory and reset when the server restarts or a serverless instance is recycled.
-- **Keyword retrieval.** Ranking uses term and phrase matching. Embedding-based semantic search is the next planned step (an embeddings endpoint already exists).
-- **The admin console is a prototype.** It runs on seeded demo data: role switching stands in for real authentication, and checkout records a paid invoice without contacting a payment gateway.
-- **Encryption key storage.** The encryption passphrase is kept in browser storage for convenience, so local encryption protects data at rest from other tools but not from anyone with access to the same browser profile.
-
-## Roadmap
-
-- Persistent storage (PostgreSQL + object storage) and real sign-in
-- Embedding-based retrieval with hybrid keyword + vector ranking
-- Integrations with university LMS platforms
-- Real payment integration for institutional plans
 
 ## Author
 
-Built by **Muhammad Abdullah**, BS Computer Science student at NUST SEECS, Islamabad.
-
-[Portfolio](https://www.m-abdullah.me/) · [GitHub](https://github.com/WebDesigner786) · [LinkedIn](https://www.linkedin.com/in/muhammad-abdullah-97020624b/)
+Built by Muhammad Abdullah ([m-abdullah.me](https://m-abdullah.me)).
