@@ -1,272 +1,252 @@
-import React, { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  X,
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight,
   FileText,
-  Calculator,
-  PenTool,
-  Layers,
-  AlertTriangle,
-  Copy,
-  Check,
-  Search,
+  Loader2,
+  RotateCcw,
+  X,
 } from 'lucide-react';
-import { CourseDocument } from '../types';
+import { apiFetch, ClientApiError } from '../lib/apiClient';
+import type { Citation, DocumentPageSnapshot } from '../types/domain';
 
 interface DocumentInspectionModalProps {
-  document: CourseDocument | null;
-  initialPage?: number;
+  citation: Citation | null;
   onClose: () => void;
 }
 
-export const DocumentInspectionModal: React.FC<DocumentInspectionModalProps> = ({
-  document,
-  initialPage,
-  onClose,
-}) => {
-  const [selectedPage, setSelectedPage] = useState<number>(initialPage || 1);
-  const [activeView, setActiveView] = useState<'blocks' | 'chunks' | 'raw'>('blocks');
-  const [copiedLatex, setCopiedLatex] = useState<string | null>(null);
+const snapshotCache = new Map<string, DocumentPageSnapshot>();
 
-  if (!document) return null;
+function splitWithHighlight(text: string, quote: string): Array<{ text: string; hit: boolean }> {
+  const cleanQuote = quote.trim();
+  if (!cleanQuote || cleanQuote.length < 4) {
+    return [{ text, hit: false }];
+  }
 
-  const docBlocks = document.blocks || [];
-  const docChunks = document.chunks || [];
-  const filteredBlocks = docBlocks.filter((b) => b.page === selectedPage);
+  const lowerText = text.toLowerCase();
+  const candidates = [
+    cleanQuote,
+    cleanQuote.slice(0, 80),
+    cleanQuote.slice(0, 40),
+  ].filter((c) => c.length >= 8);
 
-  const handleCopyLatex = async (latex: string) => {
-    try {
-      if (navigator?.clipboard?.writeText) {
-        await navigator.clipboard.writeText(latex);
-      }
-    } catch {
-      // Non-blocking in sandboxed environments
+  for (const needle of candidates) {
+    const idx = lowerText.indexOf(needle.toLowerCase());
+    if (idx !== -1) {
+      return [
+        { text: text.slice(0, idx), hit: false },
+        { text: text.slice(idx, idx + needle.length), hit: true },
+        { text: text.slice(idx + needle.length), hit: false },
+      ].filter((seg) => seg.text.length > 0);
     }
-    setCopiedLatex(latex);
-    setTimeout(() => setCopiedLatex(null), 1800);
+  }
+
+  return [{ text, hit: false }];
+}
+
+export function DocumentInspectionModal({
+  citation,
+  onClose,
+}: DocumentInspectionModalProps) {
+  const [snapshot, setSnapshot] = useState<DocumentPageSnapshot | null>(null);
+  const [page, setPage] = useState<number>(citation?.page ?? 1);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  const loadSnapshot = async (documentId: string, targetPage: number) => {
+    const cached = snapshotCache.get(documentId);
+    if (cached && cached.pageTexts[String(targetPage)]) {
+      setSnapshot(cached);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await apiFetch<{ document: DocumentPageSnapshot }>(
+        `/api/documents/${documentId}`,
+      );
+      snapshotCache.set(documentId, res.document);
+      setSnapshot(res.document);
+    } catch (err: unknown) {
+      setError(
+        err instanceof ClientApiError
+          ? err.message
+          : 'Could not load document page snapshot.',
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const pagesArray = Array.from({ length: Math.max(1, document.pageCount || 1) }, (_, i) => i + 1);
+  useEffect(() => {
+    if (!citation) return;
+    setPage(citation.page);
+    void loadSnapshot(citation.documentId, citation.page);
+  }, [citation]);
+
+  useEffect(() => {
+    if (!citation) return;
+    closeButtonRef.current?.focus();
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [citation, onClose]);
+
+  const pageText = useMemo(() => {
+    if (!snapshot) return '';
+    return snapshot.pageTexts[String(page)] ?? '';
+  }, [snapshot, page]);
+
+  const highlightedSegments = useMemo(() => {
+    if (!citation || page !== citation.page) {
+      return [{ text: pageText, hit: false }];
+    }
+    return splitWithHighlight(pageText, citation.quote);
+  }, [pageText, citation, page]);
+
+  if (!citation) return null;
+
+  const totalPages = snapshot?.pageCount ?? Math.max(citation.page, 1);
+  const isScannedPage = snapshot?.scannedPages.includes(page) ?? false;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-3xl w-full h-[85vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="doc-inspect-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-3 backdrop-blur-[1px] sm:p-6"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
         {/* Header */}
-        <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-xl bg-emerald-700 text-white">
-              <FileText className="w-5 h-5" />
+        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+          <div className="flex min-w-0 items-start gap-3">
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+              <FileText className="h-4 w-4" aria-hidden="true" />
             </div>
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 line-clamp-1">
-                {document.fileName}
+            <div className="min-w-0">
+              <h2
+                id="doc-inspect-title"
+                className="truncate text-base font-semibold text-slate-900"
+              >
+                {snapshot?.title ?? citation.documentTitle}
               </h2>
-              <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                <span>{document.courseName}</span>
-                <span>•</span>
-                <span>{document.pageCount || 1} Pages</span>
-                <span>•</span>
-                <span>{docBlocks.length} Structured Blocks</span>
-              </div>
+              <p className="mt-0.5 font-mono text-xs text-slate-500 tabular-nums">
+                Page {page} of {totalPages}
+                {page === citation.page ? ' · Cited page' : ''}
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {/* View Mode Pills */}
-            <div className="flex bg-slate-200 p-0.5 rounded-lg text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => setActiveView('blocks')}
-                className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                  activeView === 'blocks'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Blocks & Math
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveView('chunks')}
-                className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                  activeView === 'chunks'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                RAG Chunks ({document.chunks.length})
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+          <button
+            ref={closeButtonRef}
+            type="button"
+            aria-label="Close document inspector"
+            onClick={onClose}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
 
-        {/* Content Area */}
-        <div className="flex-1 overflow-hidden flex flex-col md:flex-row">
-          {/* Page Selector Sidebar (for blocks view) */}
-          {activeView === 'blocks' && (
-            <div className="w-full md:w-36 bg-slate-50 border-r border-slate-200 p-2 overflow-y-auto shrink-0 flex md:flex-col gap-1">
-              <span className="text-[10px] font-bold uppercase text-slate-400 px-2 py-1 hidden md:block">
-                Select Page
-              </span>
-              {pagesArray.map((p) => {
-                const countForPage = document.blocks.filter((b) => b.page === p).length;
-                const isSelected = selectedPage === p;
-                return (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => setSelectedPage(p)}
-                    className={`flex-1 md:flex-none text-left px-2.5 py-2 rounded-xl text-xs flex items-center justify-between transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-emerald-800 text-white font-bold shadow-xs'
-                        : 'text-slate-700 hover:bg-slate-200'
-                    }`}
-                  >
-                    <span>Page {p}</span>
-                    <span
-                      className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                        isSelected ? 'bg-emerald-700 text-emerald-100' : 'bg-slate-200 text-slate-600'
-                      }`}
-                    >
-                      {countForPage}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Main Inspection List */}
-          <div className="flex-1 p-4 md:p-6 overflow-y-auto space-y-4">
-            {activeView === 'blocks' && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                  <span className="text-xs font-bold text-slate-800">
-                    Extracted Elements on Page {selectedPage}
-                  </span>
-                  <span className="text-[11px] text-slate-400">
-                    Multimodal Layout Analysis
-                  </span>
-                </div>
-
-                {filteredBlocks.length === 0 ? (
-                  <p className="text-xs text-slate-400 py-6 text-center">
-                    No structured blocks recorded for Page {selectedPage}.
-                  </p>
-                ) : (
-                  filteredBlocks.map((block) => (
-                    <div
-                      key={block.id}
-                      className={`p-3 rounded-xl border text-xs space-y-2 ${
-                        block.type === 'equation'
-                          ? 'bg-purple-50/60 border-purple-200'
-                          : block.type === 'uncertain'
-                          ? 'bg-amber-50 border-amber-200'
-                          : 'bg-slate-50 border-slate-200'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span
-                          className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
-                            block.type === 'equation'
-                              ? 'bg-purple-200 text-purple-900'
-                              : block.type === 'heading'
-                              ? 'bg-blue-100 text-blue-800'
-                              : block.type === 'uncertain'
-                              ? 'bg-amber-200 text-amber-900'
-                              : 'bg-slate-200 text-slate-700'
-                          }`}
-                        >
-                          {block.type}
-                        </span>
-
-                        {block.confidence && (
-                          <span className="text-[10px] text-slate-400">
-                            Confidence: {Math.round(block.confidence * 100)}%
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="text-slate-800 leading-relaxed font-medium">
-                        {block.content}
-                      </div>
-
-                      {/* Equation LaTeX Preview */}
-                      {block.latex && (
-                        <div className="mt-2 p-2.5 bg-white rounded-lg border border-purple-200 flex items-center justify-between gap-3">
-                          <div className="font-mono text-xs text-purple-950 truncate math-block">
-                            $${block.latex}$$
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleCopyLatex(block.latex!)}
-                            className="text-slate-500 hover:text-purple-800 shrink-0 p-1 cursor-pointer flex items-center gap-1 text-[11px]"
-                          >
-                            {copiedLatex === block.latex ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-700" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                            <span>Copy LaTeX</span>
-                          </button>
-                        </div>
-                      )}
-
-                      {/* Low-confidence or unreadable notice */}
-                      {block.type === 'uncertain' && (
-                        <div className="flex items-center gap-1.5 text-[11px] text-amber-800 font-medium">
-                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                          <span>
-                            Ambiguous handwriting / scan. Never silently invented by the AI.
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
-
-            {activeView === 'chunks' && (
-              <div className="space-y-3">
-                <div className="text-xs font-bold text-slate-800 pb-2 border-b border-slate-100">
-                  Searchable Chunks Indexed for RAG Retrieval ({docChunks.length})
-                </div>
-
-                {docChunks.length === 0 ? (
-                  <p className="text-xs text-slate-400 py-6 text-center">
-                    No searchable chunks indexed for this document.
-                  </p>
-                ) : (
-                  docChunks.map((chunk) => (
-                    <div
-                      key={chunk.id}
-                      className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1.5"
-                    >
-                      <div className="flex items-center justify-between font-semibold text-slate-700">
-                        <span className="text-emerald-900 font-bold">{chunk.sectionTitle || 'Section'}</span>
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">
-                          Page {chunk.pageNumber}
-                        </span>
-                      </div>
-                      <p className="text-slate-600 leading-relaxed font-mono text-[11px] whitespace-pre-wrap">
-                        {chunk.content}
-                      </p>
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
+        {/* Cited quote reference */}
+        {citation.quote.trim().length > 0 && (
+          <div className="border-b border-slate-100 bg-emerald-50/50 px-5 py-3 text-xs text-emerald-950">
+            <span className="font-medium text-emerald-800">Cited excerpt (p. {citation.page}): </span>
+            <span>“{citation.quote}”</span>
           </div>
+        )}
+
+        {/* Page content */}
+        <div className="min-h-[260px] flex-1 overflow-y-auto px-5 py-5">
+          {loading ? (
+            <div className="flex items-center justify-center gap-2 py-12 text-sm text-slate-500">
+              <Loader2 className="h-4 w-4 animate-spin text-emerald-600" aria-hidden="true" />
+              Loading page {page}...
+            </div>
+          ) : error ? (
+            <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
+              <AlertCircle className="h-6 w-6 text-red-600" aria-hidden="true" />
+              <p className="text-sm text-red-700">{error}</p>
+              <button
+                type="button"
+                onClick={() => void loadSnapshot(citation.documentId, page)}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Retry
+              </button>
+            </div>
+          ) : pageText.length === 0 ? (
+            <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-4 text-xs text-amber-950">
+              {isScannedPage
+                ? `Page ${page} is flagged as a scanned page with no OCR text stored yet.`
+                : `No extracted text snapshot was stored for page ${page}.`}
+            </div>
+          ) : (
+            <article className="whitespace-pre-wrap text-sm leading-relaxed text-slate-800">
+              {highlightedSegments.map((seg, idx) =>
+                seg.hit ? (
+                  <mark
+                    key={idx}
+                    className="rounded bg-emerald-100 px-1 py-0.5 text-emerald-950"
+                  >
+                    {seg.text}
+                  </mark>
+                ) : (
+                  <span key={idx}>{seg.text}</span>
+                ),
+              )}
+            </article>
+          )}
+        </div>
+
+        {/* Footer pager */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-40"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              Previous
+            </button>
+            <button
+              type="button"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-40"
+            >
+              Next
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+
+          {page !== citation.page && (
+            <button
+              type="button"
+              onClick={() => setPage(citation.page)}
+              className="min-h-[40px] rounded-lg px-3 py-1.5 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-50"
+            >
+              Jump back to cited page {citation.page}
+            </button>
+          )}
         </div>
       </div>
     </div>
   );
-};
+}
